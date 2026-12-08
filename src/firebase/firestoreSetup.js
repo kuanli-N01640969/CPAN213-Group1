@@ -3,13 +3,13 @@ import { initializeApp } from "firebase/app";
 import { getFirestore } from 'firebase/firestore';
 
 const firebaseConfig = {
-  apiKey: "AIzaSyDy8kLjebEr4gup3vQ3n8AuwOsguTVwKpg",
-  authDomain: "cinemageek-68053.firebaseapp.com",
-  projectId: "cinemageek-68053",
-  storageBucket: "cinemageek-68053.firebasestorage.app",
-  messagingSenderId: "1009929881975",
-  appId: "1:1009929881975:web:e92a95e086e58202e5f972",
-  measurementId: "G-R7ELQY7BZ5"
+  apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
+  authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
+  projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,
+  storageBucket: process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+  appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
+  measurementId: process.env.EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID,
 };
 
 // Initialize Firebase
