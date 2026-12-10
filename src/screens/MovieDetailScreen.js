@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TextInput, Button, Pressable, ActivityIndicator, Alert, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useDispatch } from 'react-redux';
 // Abeer added this here - Import fetchMovieDetails to load runtime, genres, and theatrical status
 import { fetchMovieDetails } from '../services/tmdbAPI';
-// ended here
-
+import { saveWatchlistMovie } from '../redux/watchlistThunks';
+import { fetchLocalTheaters, addLocalTheater, deleteLocalTheater } from '../firebase/cinemaDatabase';
 import movieDetailStyles from '../styling/movieDetailStyles';
 
 export const MovieDetailScreen = ({route, navigation}) => {
@@ -56,6 +57,30 @@ export const MovieDetailScreen = ({route, navigation}) => {
         };
     }, [initialMovie]);
     // ended here
+    
+    // Load persisted local theaters from Firestore when screen mounts
+    useEffect(() => {
+        let isMounted = true;
+
+        const loadTheaters = async () => {
+            try {
+                const savedTheaters = await fetchLocalTheaters();
+                if (isMounted) {
+                setLocalTheaters(savedTheaters);
+                }
+            } catch (err) {
+                if (isMounted) {
+                setError(err.message || 'Unable to load saved local theaters.');
+                }
+            }
+        };
+
+        loadTheaters();
+
+        return () => {
+            isMounted = false;
+        };
+    }, []);
 
     //=====================================
     //M2 TODO: Connect to redux & firestore
@@ -63,7 +88,6 @@ export const MovieDetailScreen = ({route, navigation}) => {
     //Pass movie to Watchlist Screen
     const handleAddToWatchlist = () => {
         try{
-            setIsLoading(true);
             setError(''); //clear all previous errors
 
             if(!movie){
@@ -71,9 +95,12 @@ export const MovieDetailScreen = ({route, navigation}) => {
                 return;
             }
 
-           Alert.alert(
+            setIsLoading(true);
+            await dispatch(saveWatchlistMovie(movie)).unwrap();
+            
+            Alert.alert(
                 'Added to Watchlist',
-                `"${movie.title}" has been added to your handleAddToWatchlist.`,
+                `"${movie.title}" has been added to your watchlist.`,
                 [
                     {
                         text: 'View Watchlist',
@@ -90,7 +117,7 @@ export const MovieDetailScreen = ({route, navigation}) => {
     };
 
     //Local theater input validation
-    const handleAddTheater = () => {
+    const handleAddTheater = async () => {
        try{
             setError('');
             const trimmedTheater = theaterName.trim(); //remove white spaces
@@ -105,24 +132,40 @@ export const MovieDetailScreen = ({route, navigation}) => {
             const theaterFormat = /^[a-zA-Z0-9\s'-]+$/;
             if(!theaterFormat.test(trimmedTheater)){
                 Alert.alert('Invalid Format', 'Theater name must be letters or numbers.')
-            return;
-            }
-
-            //Duplication check
-            const alreadyExists = localTheaters.some((theater) => t.toLowerCase === trimmedTheater.toLowerCase());
-            if(alreadyExists){
-                Alert.alert('Duplicate Entry', `"${trimmedTheater}" is already in your list!`);
                 return;
             }
 
-            //Successful validation, save theater to list
-            setLocalTheaters([...localTheaters, trimmedTheater]); //add theater to array
-            setTheaterName(''); //clear input
-            Alert.alert('Theater Added', `"${trimmedTheater}" was added to your local theaters.`)
-       } catch(error){
-            Alert.alert('Error','Unable to add theater to list, please try again.')
-       } 
-    };
+            // Persist to Cloud Firestore
+            const savedTheater = await addLocalTheater(trimmedTheater);
+            setLocalTheaters((prev) => [...prev, savedTheater]);
+            setTheaterName('');
+            Alert.alert('Theater Added', `"${savedTheater.name}" was saved to your local theaters.`);
+        } catch (err) {
+            Alert.alert('Database Error', err.message || 'Unable to add theater, please try again.');
+        }
+        };
+
+        // Confirm and delete local theater from Firestore
+        const handleRemoveTheater = (theater) => {
+            Alert.alert(
+                'Remove Theater',
+                `Remove "${theater.name}" from your local theaters?`,
+                [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                        text: 'Remove',
+                        onPress: async () => {
+                        try {
+                            await deleteLocalTheater(theater.docId);
+                            setLocalTheaters((prev) => prev.filter((item) => item.docId !== theater.docId));
+                        } catch (err) {
+                            Alert.alert('Delete Error', err.message || 'Unable to remove local theater.');
+                        }
+                        },
+                    },
+                ]
+            );
+        };
 
     return(
         <SafeAreaView style={movieDetailStyles.container}>
@@ -133,7 +176,7 @@ export const MovieDetailScreen = ({route, navigation}) => {
                 {/*Conditional rendering loading, error, empty, success states */}
                 {isLoading ? (
                     <View style={movieDetailStyles.loadingContainer}>
-                        <ActivityIndicator size="large" color="#871C1C"/>
+                        <ActivityIndicator size="large" color="#b71c1c"/>
                         <Text style={movieDetailStyles.messageText}>
                             Loading movie details...
                         </Text>
@@ -220,12 +263,7 @@ export const MovieDetailScreen = ({route, navigation}) => {
                                         <Text style={movieDetailStyles.buttonText}>
                                             Add to Planner
                                         </Text>
-                                    </Pressable>
-
-                                    
-
-                                   
-                                    
+                                    </Pressable>  
                                 </View>
                             </View>
                         )}
