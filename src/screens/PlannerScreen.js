@@ -1,20 +1,24 @@
-import React, { useState } from 'react';
-import { View, Text, Pressable, FlatList, Alert } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, Pressable, FlatList, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Picker } from '@react-native-picker/picker';
-
+import { useDispatch, useSelector } from 'react-redux';
 import plannerStyles from '../styling/plannerStyles';
+import { getPlannedMovies, addPlannedMovie, updatePlannedMovie, deletePlannedMovie } from '../redux/plannerThunks';
 
 export const PlannerScreen = ({ route, navigation }) => {
 
     // Movie passed from Movie Detail screen
     const movie = route.params?.movie;
 
+    // Read shared planner state from store
+    const dispatch = useDispatch();
+    const { plannedMovies, loading, error } = useSelector((state) => state.planner);
+
     // Planner states
     const [selectedDate, setSelectedDate] = useState(new Date());
     const [showDatePicker, setShowDatePicker] = useState(false);
-    const [plannedMovies, setPlannedMovies] = useState([]);
     const [selectedTheatre, setSelectedTheatre] = useState('');
 
     // List of theatres
@@ -31,14 +35,19 @@ export const PlannerScreen = ({ route, navigation }) => {
         'Revue Cinema',
         'Fox Theatre'
     ];
-
+    
+    // Load persisted movie plans from Firestore 
+    useEffect(() => {
+        dispatch(getPlannedMovies());
+    }, [dispatch]);
+    
     // Format date for display
     const formatDate = (date) => {
         return date.toLocaleDateString();
     };
 
     // Save movie to planner
-    const addToPlanner = () => {
+    const addToPlanner = async () => {
 
         if (!movie) {
             Alert.alert('Error', 'Please select a movie first.');
@@ -51,16 +60,54 @@ export const PlannerScreen = ({ route, navigation }) => {
         }
 
         const newPlan = {
-            id: Date.now().toString(),
             movieId: movie.id,
             title: movie.title,
             date: formatDate(selectedDate),
             theatre: selectedTheatre
         };
+        
+        try {
+            await dispatch(addPlannedMovie(newPlan)).unwrap();
+            setSelectedTheatre('');
+            Alert.alert('Success', 'Movie saved to cloud planner!');
+        } catch (err) {
+            Alert.alert('Database Error', err || 'Could not save movie to planner.');
+        }
+    };
 
-        setPlannedMovies((prev) => [...prev, newPlan]);
+    // Update toggle watched status in Firestore via thunk
+    const handleToggleWatched = async (item) => {
+        try {
+            await dispatch(
+            updatePlannedMovie({
+                id: item.id,
+                updatedFields: { watched: !item.watched },
+            })
+            ).unwrap();
+        } catch (err) {
+            Alert.alert('Update Error', err || 'Could not update movie status.');
+        }
+    };
 
-        Alert.alert('Success', 'Movie added to planner!');
+    // Delete planned movie from Firestore via thunk with confirmation
+    const handleDeletePlan = (item) => {
+        Alert.alert(
+            'Delete Plan',
+            `Remove "${item.title}" from your planner?`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Delete',
+                    onPress: async () => {
+                    try {
+                        await dispatch(deletePlannedMovie(item.id)).unwrap();
+                    } catch (err) {
+                        Alert.alert('Delete Error', err || 'Could not delete planned movie.');
+                    }
+                    },
+                },
+            ]
+        );
     };
 
     return (
@@ -148,14 +195,20 @@ export const PlannerScreen = ({ route, navigation }) => {
             <Text style={plannerStyles.sectionHeading}>
                 Upcoming Movies
             </Text>
+            
+            {/* Loading & Database Error States */}
+            {loading && <ActivityIndicator size="large" color="#b71c1c" />}
+            {error && <Text style={plannerStyles.dateText}>Error: {error}</Text>}
 
             <FlatList
                 data={plannedMovies}
                 keyExtractor={(item) => item.id}
                 ListEmptyComponent={
+                    !loading ? (
                     <Text style={plannerStyles.dateText}>
                         No movies planned yet.
                     </Text>
+                    ) : null
                 }
                 renderItem={({ item }) => (
                     <View style={plannerStyles.planCard}>
@@ -172,6 +225,25 @@ export const PlannerScreen = ({ route, navigation }) => {
                             Theatre: {item.theatre}
                         </Text>
 
+                        <Text style={plannerStyles.dateText}>
+                            Status: {item.watched ? 'Watched' : 'Planned'}
+                        </Text>
+
+                        <Pressable
+                            style={[plannerStyles.button, { marginBottom: 8 }]}
+                            onPress={() => handleToggleWatched(item)}
+                        >
+                            <Text style={plannerStyles.buttonText}>
+                                {item.watched ? 'Mark as Planned' : 'Mark as Watched'}
+                            </Text>
+                        </Pressable>
+
+                        <Pressable
+                            style={[plannerStyles.button, { backgroundColor: '#444444' }]}
+                            onPress={() => handleDeletePlan(item)}
+                        >
+                            <Text style={plannerStyles.buttonText}>Delete Plan</Text>
+                        </Pressable>
                     </View>
                 )}
             />

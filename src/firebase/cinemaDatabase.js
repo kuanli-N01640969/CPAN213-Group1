@@ -3,8 +3,8 @@ import { collection, addDoc, getDocs, doc, updateDoc, deleteDoc, query, where } 
 import { db } from './firestoreSetup';
 
 // Collection name constants
+const PLANNED_MOVIES_COLLECTION = 'planned_movies';
 const WATCHLIST_COLLECTION = 'watchlist';
-const PLANS_COLLECTION = 'plans';
 const THEATERS_COLLECTION = 'theaters';
 
 export const formatFirestoreError = (error, actionText) => {
@@ -29,8 +29,84 @@ export const showDatabaseError = (title, message) => {
     Alert.alert(title || 'Database Error', message || 'Something went wrong with cloud storage.');
 };
 
+// ==================================
+// 1. PLANNED MOVIES COLLECTION CRUD
+// ==================================
+
+// Create planned movie to Firestore and returns it with its Firestore id
+export const addPlannedMovieToDb = async (moviePlan) => {
+    try {
+        if (!moviePlan || !moviePlan.title || !moviePlan.date || !moviePlan.theatre) {
+            throw new Error('Movie title, date, and theatre are required.');
+        }
+
+        const planRecord = {
+            movieId: moviePlan.movieId || null,
+            title: moviePlan.title,
+            date: moviePlan.date,
+            theatre: moviePlan.theatre,
+            watched: false, // Toggle watched status in update
+            createdAt: new Date().toISOString(),
+        };
+
+        const docRef = await addDoc(collection(db, PLANNED_MOVIES_COLLECTION), planRecord);
+
+        return {
+            ...planRecord,
+            id: docRef.id,
+        };
+    } catch (error) {
+        throw new Error(formatFirestoreError(error, 'save planned movie'));
+    }
+};
+
+// Read all planned movies from Firestore
+export const fetchPlannedMoviesFromDb = async () => {
+    try {
+        const snapshot = await getDocs(collection(db, PLANNED_MOVIES_COLLECTION));
+
+        return snapshot.docs.map((document) => ({
+            ...document.data(),
+            id: document.id,
+        }));
+    } catch (error) {
+        throw new Error(formatFirestoreError(error, 'load planned movies'));
+    }
+};
+
+// Updates fields on an existing planned movie 
+export const updatePlannedMovieInDb = async (id, updatedFields) => {
+    try {
+        if (!id || !updatedFields) {
+            throw new Error('Plan ID and updated fields are required.');
+        }
+
+        const planRef = doc(db, PLANNED_MOVIES_COLLECTION, id);
+        await updateDoc(planRef, updatedFields);
+
+        return { id, ...updatedFields };
+    } catch (error) {
+        throw new Error(formatFirestoreError(error, 'update planned movie'));
+    }
+};
+
+// Delete planned movie from Firestore
+export const deletePlannedMovieFromDb = async (id) => {
+    try {
+        if (!id) {
+            throw new Error('Plan ID is required to delete a planned movie.');
+        }
+
+        await deleteDoc(doc(db, PLANNED_MOVIES_COLLECTION, id));
+        return id;
+    } catch (error) {
+        throw new Error(formatFirestoreError(error, 'delete planned movie'));
+    }
+};
+
+
 // =============================
-// 1. WATCHLIST COLLECTION CRUD
+// 2. WATCHLIST COLLECTION CRUD
 // =============================
 
 // Create a movie to Firestore 'watchlist'
@@ -124,90 +200,6 @@ export const deleteWatchlistMovie = async (docId) => {
         return docId;
     } catch (error) {
         throw new Error(formatFirestoreError(error, 'remove movie from watchlist'));
-    }
-};
-
-// ===============================
-// 2. MOVIE PLANS COLLECTION CRUD
-// ===============================
-
-// Create a scheduled movie night marathon plan to Firestore
-export const addMoviePlan = async (plan) => {
-    try {
-        if (!plan || !plan.title || !plan.date) {
-            throw new Error('Movie title and scheduled date are required to save a plan.');
-        }
-
-        const planRecord = {
-            movieId: plan.movieId || null,
-            title: plan.title.trim(),
-            date: plan.date,
-            venue: plan.venue ? plan.venue.trim() : 'Home Marathon',
-            notes: plan.notes ? plan.notes.trim() : '',
-            createdAt: new Date().toISOString(),
-        };
-
-        const docRef = await addDoc(collection(db, PLANS_COLLECTION), planRecord);
-
-        return {
-            docId: docRef.id,
-            id: docRef.id, // Matches PlannerScreen FlatList keyExtractor={(item) => item.id}
-            ...planRecord,
-        };
-    } catch (error) {
-        throw new Error(formatFirestoreError(error, 'save movie plan'));
-    }
-};
-
-// Loads all scheduled movie plans from Firestore
-export const fetchMoviePlans = async () => {
-    try {
-        const querySnapshot = await getDocs(collection(db, PLANS_COLLECTION));
-        const plans = [];
-
-        querySnapshot.forEach((document) => {
-            plans.push({
-                docId: document.id,
-                id: document.id,
-                ...document.data(),
-            });
-        });
-
-        return plans;
-    } catch (error) {
-        throw new Error(formatFirestoreError(error, 'load scheduled movie plans'));
-    }
-};
-
-// Updates date, venue, or notes on an existing movie plan
-export const updateMoviePlan = async (docId, updatedFields) => {
-    try {
-        if (!docId || !updatedFields) {
-            throw new Error('Plan document ID and updated fields are required.');
-        }
-
-        const planDocRef = doc(db, PLANS_COLLECTION, docId);
-        await updateDoc(planDocRef, updatedFields);
-
-        return { docId, id: docId, ...updatedFields };
-    } catch (error) {
-        throw new Error(formatFirestoreError(error, 'update movie plan'));
-    }
-};
-
-// Removes a scheduled movie plan from Firestore
-export const deleteMoviePlan = async (docId) => {
-    try {
-        if (!docId) {
-            throw new Error('Plan document ID is required to delete a movie plan.');
-        }
-
-        const planDocRef = doc(db, PLANS_COLLECTION, docId);
-        await deleteDoc(planDocRef);
-
-        return docId;
-    } catch (error) {
-        throw new Error(formatFirestoreError(error, 'delete movie plan'));
     }
 };
 

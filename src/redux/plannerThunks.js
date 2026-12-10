@@ -1,32 +1,16 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
-
-import {
-    collection,
-    addDoc,
-    getDocs,
-    deleteDoc,
-    doc
-} from 'firebase/firestore';
-
-import { db } from '../firebase/firestoreSetup';
-
-const collectionName = 'planned_movies';
+import { addPlannedMovieToDb, fetchPlannedMoviesFromDb, updatePlannedMovieInDb, deletePlannedMovieFromDb } from '../firebase/cinemaDatabase';
 
 // Add movie to planner
 export const addPlannedMovie = createAsyncThunk(
     'planner/addPlannedMovie',
 
-    async (movie) => {
-
-        const docRef = await addDoc(
-            collection(db, collectionName),
-            movie
-        );
-
-        return {
-            ...movie,
-            id: docRef.id
-        };
+    async (movie, { rejectWithValue }) => {
+        try {
+            return await addPlannedMovieToDb(movie);
+        } catch (error) {
+            return rejectWithValue(error.message);
+        }
     }
 );
 
@@ -34,16 +18,24 @@ export const addPlannedMovie = createAsyncThunk(
 export const getPlannedMovies = createAsyncThunk(
     'planner/getPlannedMovies',
 
-    async () => {
+    async (_, { rejectWithValue }) => {
+        try {
+            return await fetchPlannedMoviesFromDb();
+        } catch (error) {
+            return rejectWithValue(error.message);
+        }
+    }
+);
 
-        const snapshot = await getDocs(
-            collection(db, collectionName)
-        );
-
-        return snapshot.docs.map((document) => ({
-            ...document.data(),
-            id: document.id
-        }));
+// Update  planned movie 
+export const updatePlannedMovie = createAsyncThunk(
+    'planner/updatePlannedMovie',
+    async ({ id, updatedFields }, { rejectWithValue }) => {
+        try {
+            return await updatePlannedMovieInDb(id, updatedFields);
+        } catch (error) {
+            return rejectWithValue(error.message);
+        }
     }
 );
 
@@ -51,12 +43,11 @@ export const getPlannedMovies = createAsyncThunk(
 export const deletePlannedMovie = createAsyncThunk(
     'planner/deletePlannedMovie',
 
-    async (id) => {
-
-        await deleteDoc(
-            doc(db, collectionName, id)
-        );
-
-        return id;
+    async (id, { rejectWithValue }) => {
+        try {
+            return await deletePlannedMovieFromDb(id);
+        } catch (error) {
+            return rejectWithValue(error.message);
+        }
     }
 );
