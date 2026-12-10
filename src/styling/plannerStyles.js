@@ -64,6 +64,19 @@ const plannerStyles = StyleSheet.create({
         marginBottom: 10,
     },
 
+    pickerContainer: {
+        backgroundColor: '#FFFFFF',
+        borderRadius: 8,
+        overflow: 'hidden'
+    },
+
+    picker: {
+        color: '#FFFFFF',
+        fontSize: 16,
+        fontWeight: 'bold',
+        backgroundColor: '#B71C1C'
+    },
+
 });
 
 export default plannerStyles;
