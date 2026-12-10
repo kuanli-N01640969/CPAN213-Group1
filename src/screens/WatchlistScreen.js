@@ -1,86 +1,63 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, FlatList, ScrollView, Pressable, Button, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
+import { useDispatch, useSelector } from 'react-redux';
 import watchlistStyles from '../styling/watchlistStyles';
+import { getWatchlistMovies, updateWatchlistItem, removeWatchlistMovie } from '../redux/watchlistThunks';
+import { clearWatchlistError } from '../redux/watchlistSlice';
+import { getPlannedMovies } from '../redux/plannerThunks';
 
 //========================================
 // M2 TODO: Data load from firestore/redux 
 //========================================
 export const WatchlistScreen = ({route, navigation}) => {
-    //Temporary List and planner state until firestore implementation
-    const [watchlist, setWatchlist] = useState([]);
-    const [plannedEvents, setPlannedEvents] = useState([]);
-    //Loading and error states
-    const [isLoading, setIsLoading] = useState(false);
-    const [error, setError] = useState('');
+    const dispatch = useDispatch();
+    // Read shared watchlist and planner state from store
+    const { items: watchlist, loading, error } = useSelector((state) => state.watchlist);
+    const { plannedMovies } = useSelector((state) => state.planner);
 
-    //Retrieve added movie from detail screen
-    useEffect(() =>{
-        //Check if movie was passed 
-        if(route.params?.addedMovie){
-            try{
-                setIsLoading(true);
-                setError(''); //clear prev errors
-                const incoming = route.params.addedMovie; //store passed movie obj
-
-                //Checks for duplication before adding to watchlist
-                setWatchlist((prev) => {
-                    const exists = prev.some((item) => item.id === incoming.id);
-                    return exists ? prev : [...prev, incoming];
-                })
-            } catch(error){
-                Alert.alert('Error','Failed to update your watchlist.')
-            } finally {
-                setIsLoading(false);
-            }
-        }
-    }, [route.params?.addedMovie]); //safe guard, effect runs again if addedMovie changes
-
-    //Receives validated newPlan from PlannerScreen, keeps new movie plans alive without cloud database
+    // Retrieve watchlist and movie plans from Firestore
     useEffect(() => {
-        //Check if movie plan was passed
-        if(route.params?.newPlan){
-            try{
-                setIsLoading(true);
-                setError(''); //clear prev error
-                const incomingPlan = route.params.newPlan; //store plan obj
+        dispatch(getWatchlistMovies());
+        dispatch(getPlannedMovies());
+    }, [dispatch]);
 
-                //Check for duplication before adding newPlan
-                setPlannedEvents((prev) => {
-                    const exists = prev.some((plan) => plan.id === incomingPlan.id);
-                    return exists ? prev : [incomingPlan, ...prev]
-                })
-            } catch(error){
-                Alert.alert('','');
-            } finally {
-                setIsLoading(false);
-            }
-        }
-    }, [route.params?.newPlan]) //safe guard, effect runs again if newPlan changes
+    // Calculate watched progress for display
+    const watchedCount = watchlist.filter((item) => item.watched).length;
 
-    //Remove movie from watchlist with confirmation alert
-    const confirmRemove = (movieID, movieTitle) => {
-        //Confirmation alert msg and btn
-        Alert.alert(
-            'Remove Movie',
-            `Remove "${movieTitle}" from your watchlist?`,
-            [
-                {text: 'Cancel', style:'cancel'}, //Abort removal action
-                {
-                    text: 'Remove',
-                    onPress: () => {
-                        //Update watchlist state
-                        try{
-                            setError('');
-                            setWatchlist((prev) => prev.filter((item) => item.id !== movieID)) //Create new array without removed item
-                        } catch(error){
-                            Alert.alert('Error', 'Unable to remove movie from watchlist.')
-                        }
-                    },   
+    // Update toggle watched status in Firestore via thunk
+    const handleToggleWatched = async (item) => {
+    try {
+        await dispatch(
+        updateWatchlistItem({
+            docId: item.docId,
+            updatedFields: { watched: !item.watched },
+        })
+        ).unwrap();
+    } catch (err) {
+        Alert.alert('Update Error', err || 'Unable to update viewing status.');
+    }
+    };
+
+    // Delete movie from Firestore watchlist with confirmation alert
+    const confirmRemove = (docId, movieTitle) => {
+    Alert.alert(
+        'Remove Movie',
+        `Remove "${movieTitle}" from your watchlist?`,
+        [
+            { text: 'Cancel', style: 'cancel' },
+            {
+                text: 'Remove',
+                onPress: async () => {
+                try {
+                    await dispatch(removeWatchlistMovie(docId)).unwrap();
+                } catch (err) {
+                    Alert.alert('Error', err || 'Unable to remove movie from watchlist.');
+                }
                 },
-            ]
-        );
+            },
+        ]
+    );
     };
 
     return(
@@ -94,12 +71,17 @@ export const WatchlistScreen = ({route, navigation}) => {
                     Saved Watchlist ({watchlist.length})
                 </Text>
 
+                {/* Viewing progress summary */}
+                <Text style={watchlistStyles.messageText}>
+                    Watched Progress: {watchedCount} / {watchlist.length}
+                </Text>
+                
                 {/*Conditional rendering loading, error, empty, success states */}
-                {isLoading ? (
+                {loading ? (
                     <View style={watchlistStyles.loadingContainer}>
                         <ActivityIndicator
                             size="large"
-                            color="#B71C1C"
+                            color="#b71c1c"
                         />
                         <Text style={watchlistStyles.messageText}>
                             Updating watchlist...
@@ -111,7 +93,7 @@ export const WatchlistScreen = ({route, navigation}) => {
                     <View>
                         
 
-                        {error !== '' && (
+                        {Boolean(error) && (
                             <View>
                                 <Text style={watchlistStyles.errorText}>
                                     Error: {error}
@@ -122,14 +104,14 @@ export const WatchlistScreen = ({route, navigation}) => {
                                     onPress={() => setError('')}
                                 />
                             </View>
-                    )}
+                        )}
 
                         {/*Display User Watchlist*/}
                         
                          <FlatList
                             style={watchlistStyles.movieList}
                             data={watchlist}
-                            keyExtractor={(item) => item.id.toString()} //keeps track array and convert id to string
+                            keyExtractor={(item) => (item.docId || item.id).toString()} //keeps track array and convert id to string
                             scrollEnabled={false}
                             ListEmptyComponent={
                                 <Text style={watchlistStyles.messageText}>
@@ -148,10 +130,20 @@ export const WatchlistScreen = ({route, navigation}) => {
                                             {item.title}
                                         </Text>
                                         <Text style={watchlistStyles.releaseDate}>
-                                            Release: {item.release_date || 'N/A'}
+                                            Release: {item.release_date || 'N/A'} | Status:{' '}
+                                            {item.watched ? 'Watched' : 'Unwatched'}
                                         </Text>
                                         
                                         <View style={watchlistStyles.buttonContainer}>
+                                            {/* Toggle watched status */}
+                                            <Pressable
+                                                style={watchlistStyles.button}
+                                                onPress={() => handleToggleWatched(item)}
+                                            >
+                                                <Text style={watchlistStyles.buttonText}>
+                                                    {item.watched ? 'Mark as Unwatched' : 'Mark as Watched'}
+                                                </Text>
+                                            </Pressable>
 
                                             {/*Send selected movie to Planner screen*/}
                                             <Pressable
@@ -168,7 +160,7 @@ export const WatchlistScreen = ({route, navigation}) => {
                                             <Pressable
                                                 style={watchlistStyles.removeButton}
                                                 onPress={() => confirmRemove(
-                                                    item.id,
+                                                    item.docId,
                                                     item.title
                                                 )}
                                             >
@@ -188,10 +180,10 @@ export const WatchlistScreen = ({route, navigation}) => {
                         <View style={watchlistStyles.plannerContainer}>
 
                             <Text style={watchlistStyles.sectionHeading}>
-                                Scheduled Movie Nights ({plannedEvents.length})
+                                Scheduled Movie Nights ({plannedMovies.length})
                             </Text>
 
-                            {plannedEvents.length === 0 ? (
+                            {plannedMovies.length === 0 ? (
 
                                 <Text style={watchlistStyles.messageText}>
                                     No movie nights scheduled yet.
@@ -200,7 +192,7 @@ export const WatchlistScreen = ({route, navigation}) => {
                             ) : (
 
                                 //Creates individual UI for each movie plan
-                                plannedEvents.map((plan) => (
+                                plannedMovies.map((plan) => (
                                     //Display movie plan info 
                                      <View
                                         key={plan.id}
@@ -212,9 +204,13 @@ export const WatchlistScreen = ({route, navigation}) => {
                                         </Text>
 
                                         <Text style={watchlistStyles.planText}>
-                                            {plan.date} | {plan.venue} | {plan.attendees} attendee(s)
+                                            Date: {plan.date} | Theatre: {plan.theatre}
                                         </Text>
 
+                                        <Text style={watchlistStyles.planText}>
+                                            Status: {plan.watched ? 'Watched' : 'Planned'}
+                                        </Text>
+                                        
                                         {Boolean(plan.notes) && (
                                             <Text style={watchlistStyles.planText}>
                                                 Notes: {plan.notes}
