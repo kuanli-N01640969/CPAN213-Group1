@@ -43,3 +43,11 @@
   - `/search/movie` – Movie title search
 
 ---
+
+### Milestone 2 Implementation (Cloud Data Persistence & State Management)
+- **Firebase Cloud Firestore Configuration (`src/firebase/firestoreSetup.js`):** Connects the React Native Expo app to Firebase Cloud Firestore (`firebase/app` and `firebase/firestore`) using environment variables stored in a root `.env` file (`EXPO_PUBLIC_` prefix) to keep project credentials out of version control.
+- **Full Cloud CRUD Service (`src/firebase/cinemaDatabase.js`):** Persists user data remotely across app restarts using modular Firestore operations (`collection`, `addDoc`, `getDocs`, `doc`, `updateDoc`, `deleteDoc`, `query`, `where`) across three collections:
+  - **`watchlist` Collection:** Saves normalized TMDB movie records with `movieId` duplicate prevention and default `watched: false` status (**Create**), loads saved movies from the cloud (**Read**), updates fields such as watched status (**Update**), and removes movies by Firestore `docId` (**Delete**).
+  - **`plans` Collection:** CRUD scheduled movie night / marathon plans (`movieId`, `title`, `date`, `venue`, `notes`).
+  - **`theaters` Collection:** CRUD local theaters with case-insensitive duplicate protection.
+- ** Database & Network Error Handling:** Translates Firestore and connectivity errors (`unavailable`, `permission-denied`, `not-found`, `deadline-exceeded`) via `formatFirestoreError` into clear, user-facing `Alert` messages (`showDatabaseError`) so database or network failures do not crash the app.
