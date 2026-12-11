@@ -124,7 +124,7 @@ const movieDetailStyles = StyleSheet.create({
 
     infoText: {
         color: '#a5a5a5',
-        fontsize: 12,
+        fontSize: 12,
         marginBottom: 5,
     },
 

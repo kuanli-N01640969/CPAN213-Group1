@@ -9,6 +9,8 @@ import { fetchLocalTheaters, addLocalTheater, deleteLocalTheater } from '../fire
 import movieDetailStyles from '../styling/movieDetailStyles';
 
 export const MovieDetailScreen = ({route, navigation}) => {
+    //Added useDispatch() so dispatch(saveWatchlistMovie(...)) is defined in this component
+    const dispatch = useDispatch();
     //Retrieve movie obj passed from home screen
     // Abeer added this here - Store passed movie in state so it can be enriched with /movie/{id} details
     const initialMovie = route.params?.movie || null;
@@ -86,7 +88,8 @@ export const MovieDetailScreen = ({route, navigation}) => {
     //M2 TODO: Connect to redux & firestore
     //=====================================
     //Pass movie to Watchlist Screen
-    const handleAddToWatchlist = () => {
+    const handleAddToWatchlist = async () => {
+        //Added `async` because this function uses `await dispatch(...).unwrap()`
         try{
             setError(''); //clear all previous errors
 
@@ -109,8 +112,9 @@ export const MovieDetailScreen = ({route, navigation}) => {
                     {text: 'Back to movie detail'},
                 ]
             );
-        } catch(error){
-            Alert.alert('Error', 'Could not add movie to your watchlist');
+            //Renamed catch param to `err` and displayed `err` from `.unwrap()` rejection
+        } catch(err){
+            Alert.alert('Error', err || 'Could not add movie to your watchlist');
         } finally{
             setIsLoading(false);
         }
@@ -283,15 +287,25 @@ export const MovieDetailScreen = ({route, navigation}) => {
 
                             ) : (
 
-                                //Creates text component of theater array 
-                                localTheaters.map((theater, index) => (
-                                    <Text
-                                        key={index}
-                                        style={movieDetailStyles.theaterText}
+                                // Render theater.name from Firestore objects and wire Remove button
+                                localTheaters.map((theater) => (
+                                    <View
+                                        key={theater.docId || theater.id}
+                                        style={{
+                                            flexDirection: 'row',
+                                            alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            marginVertical: 4,
+                                        }}
                                     >
-                                        • {theater}
-                                    </Text>
-                                )) 
+                                        <Text style={movieDetailStyles.theaterText}>
+                                            • {theater.name}
+                                        </Text>
+                                        <Pressable onPress={() => handleRemoveTheater(theater)}>
+                                            <Text style={movieDetailStyles.errorText}>Remove</Text>
+                                        </Pressable>
+                                    </View>
+                                ))
                             )}
 
                             {/*Theater input*/}    

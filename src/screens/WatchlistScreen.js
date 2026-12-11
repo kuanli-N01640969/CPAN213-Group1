@@ -101,7 +101,7 @@ export const WatchlistScreen = ({route, navigation}) => {
 
                                 <Button
                                     title="Dismiss Error"
-                                    onPress={() => setError('')}
+                                    onPress={() => dispatch(clearWatchlistError())}
                                 />
                             </View>
                         )}
