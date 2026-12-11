@@ -198,7 +198,7 @@ export const HomeScreen = ({navigation}) => {
                 {/*Conditional rendering for loading, error, empty, and success*/}
                 {isLoading ? (
                     <View style={homeStyles.loadingContainer}>
-                        <ActivityIndicator size="large" color="871C1C1"/>
+                        <ActivityIndicator size="large" color="#b71c1c"/>
                         <Text style={homeStyles.messageText}>Loading movies...</Text>
                     </View>
                 ) : error ? (
